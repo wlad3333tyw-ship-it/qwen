@@ -1,0 +1,15 @@
+# Основные библиотеки для работы с Qwen
+torch==2.4.1
+transformers==4.45.0
+accelerate
+peft
+trl
+datasets
+
+# RAG: эмбеддинги и векторный поиск
+sentence-transformers
+faiss-cpu
+
+# Загрузка/выгрузка моделей на Hugging Face
+huggingface_hub
+tqdm

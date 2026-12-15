@@ -1,0 +1,172 @@
+Шаг 6 
+ 🔗 Подключаем RAG 
+
+ Теперь свяжем всё вместе: тексты → ChromaDB → Ollama → веб-чат. 
+
+ 📦 Установить библиотеки 
+
+ pip install chromadb requests flask
+
+ 📝 Создать файл rag_bot.py 
+
+ import os
+ import chromadb
+ import requests
+ from flask import Flask, request, jsonify, render_template_string
+
+ # ===== ШАГ 1: Загрузка документов в ChromaDB ===== 
+ def load_knowledge_base ():
+ """Загружает все .txt файлы из knowledge_base/ в ChromaDB""" 
+ client = chromadb.PersistentClient(path= "./chroma_db" )
+ collection = client.get_or_create_collection( "demexam_knowledge" )
+
+ documents = []
+ ids = []
+
+ for filename in os.listdir( "knowledge_base" ):
+ if filename.endswith( ".txt" ):
+ filepath = os.path.join( "knowledge_base" , filename)
+ with open(filepath, "r" , encoding= "utf-8" ) as f:
+ text = f.read()
+ documents.append(text)
+ ids.append(filename)
+
+ collection.add(documents=documents, ids=ids)
+ print( f"✅ Загружено документов: {len(documents)}" )
+ return collection
+
+ # ===== ШАГ 2: Поиск по базе ===== 
+ def search_knowledge (collection, question, n_results= 2 ):
+ """Ищет в базе знаний ближайшие фрагменты""" 
+ results = collection.query(
+ query_texts=[question],
+ n_results=n_results
+ )
+ return results[ "documents" ][ 0 ]
+
+ # ===== ШАГ 3: Запрос к Ollama ===== 
+ def ask_ollama (question, context):
+ """Отправляет вопрос + контекст в Ollama""" 
+ prompt = f"""Ты — помощник студента на демэкзамене по специальности 09.02.13.
+Отвечай на русском языке, опираясь на следующий контекст из билетов и методичек.
+Если в контексте нет ответа — честно скажи "Не знаю".
+
+КОНТЕКСТ:
+{context}
+
+ВОПРОС СТУДЕНТА: {question}
+
+ОТВЕТ:""" 
+
+ resp = requests.post(
+ "http://localhost:11434/api/generate" ,
+ json={
+ "model" : "qwen2.5:1.5b" ,
+ "prompt" : prompt,
+ "stream" : False 
+ }
+ )
+ return resp.json().get( "response" , "" )
+
+ # ===== ШАГ 4: Веб-интерфейс ===== 
+app = Flask(__name__)
+collection = load_knowledge_base()
+
+HTML = """
+<!DOCTYPE html>
+<html>
+<head>
+ <meta charset="UTF-8">
+ <title>ИИ-помощник демэкзамена</title>
+ <style>
+ body { font-family: Arial; max-width: 900px; margin: 0 auto; padding: 20px; background: #f5f7fa; }
+ h1 { color: #2c5364; }
+ .chat { border: 1px solid #ccc; padding: 20px; height: 500px; overflow-y: auto; background: white; border-radius: 10px; }
+ .msg { margin: 10px 0; padding: 12px; border-radius: 10px; }
+ .user { background: #e3f2fd; margin-left: 50px; }
+ .bot { background: #f1f8e9; margin-right: 50px; }
+ .sources { font-size: 0.85em; color: #666; margin-top: 8px; font-style: italic; }
+ input { width: 70%; padding: 10px; border-radius: 5px; border: 1px solid #ccc; }
+ button { padding: 10px 20px; background: #2c5364; color: white; border: none; border-radius: 5px; cursor: pointer; }
+ button:hover { background: #203a43; }
+ </style>
+</head>
+<body>
+ <h1>🤖 ИИ-помощник демэкзамена 09.02.13</h1>
+ <p>Задай вопрос по билетам, методичке или demэкзамену</p>
+ <div class="chat" id="chat"></div>
+ <input type="text" id="msg" placeholder="Например: Что такое RAG?">
+ <button onclick="send()">Отправить</button>
+
+ <script>
+ async function send() {
+ const input = document.getElementById('msg');
+ const chat = document.getElementById('chat');
+ const text = input.value;
+ if (!text) return;
+
+ chat.innerHTML += '<div class="msg user"><b>👨‍🎓 Студент:</b> ' + text + '</div>';
+ input.value = '';
+
+ const resp = await fetch('/ask', {
+ method: 'POST',
+ headers: {'Content-Type': 'application/json'},
+ body: JSON.stringify({question: text})
+ });
+ const data = await resp.json();
+
+ let sources = '';
+ if (data.sources && data.sources.length > 0) {
+ sources = '<div class="sources">📚 Источники: ' + data.sources.join(', ') + '</div>';
+ }
+
+ chat.innerHTML += '<div class="msg bot"><b>🤖 ИИ:</b> ' + data.answer + sources + '</div>';
+ chat.scrollTop = chat.scrollHeight;
+ }
+ </script>
+</body>
+</html>
+""" 
+
+ @app.route ( '/' )
+ def index ():
+ return render_template_string(HTML)
+
+ @app.route ( '/ask' , methods=[ 'POST' ])
+ def ask ():
+ question = request.json[ 'question' ]
+
+ # 1. Ищем в базе знаний 
+ results = collection.query(
+ query_texts=[question],
+ n_results= 2 
+ )
+ context = "\n\n" .join(results[ "documents" ][ 0 ])
+ sources = results[ "ids" ][ 0 ]
+
+ # 2. Отправляем в Ollama 
+ answer = ask_ollama(question, context)
+
+ return jsonify({ 'answer' : answer, 'sources' : sources})
+
+ if __name__ == '__main__' :
+ app.run(host= '0.0.0.0' , port= 8080 )
+
+ 🚀 Запустить 
+
+ python rag_bot.py
+
+ Открыть в браузере: http://localhost:8080 
+
+ 💬 Примеры вопросов, на которые ИИ ответит 
+
+ «Что такое демэкзамен?» 
+ «Что нужно сдать на оценку 3?» 
+ «Что такое RAG?» 
+ «Чем отличается fine-tuning от RAG?» 
+ «Как работает TfidfVectorizer?» 
+ «Какие команды Git нужно знать?» 
+ «Что такое матрица ошибок?» 
+ «Как создать таблицу в SQLite?» 
+
+ 🎉 Готово! У тебя полноценный RAG-помощник. Он ищет ответы в билетах и отвечает через Qwen. Всё работает локально, без интернета.
