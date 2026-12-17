@@ -21,7 +21,7 @@
 ## 1. Установка библиотек
 
 ```powershell
-cd G:\Гаврилюк\qwen_exam_ai
+cd G:\DZ\qwen_exam_ai
 python -m pip install --upgrade pip
 pip install -r requirements.txt
 ```
@@ -77,10 +77,10 @@ python rag.py
 ### Создание репозитория на GitHub
 
 ```powershell
-cd G:\Гаврилюк\qwen_exam_ai
+cd G:\DZ\qwen_exam_ai
 git init
 git add .
-git commit -m "첫 версия: локальный ИИ Qwen с дообучением и RAG"
+git commit -m "Первая версия: локальный ИИ Qwen с дообучением и RAG"
 ```
 
 Затем создайте пустой репозиторий на github.com (не инициализируйте с README), скопируйте его адрес и выполните:

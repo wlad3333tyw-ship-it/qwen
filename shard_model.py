@@ -1,7 +1,7 @@
 import os
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
-src = r"G:\Гаврилюк\qwen_exam_ai\qwen25-1b-exam-lora"
+src = r"G:\DZ\qwen_exam_ai\qwen25-1b-exam-lora"
 old = os.path.join(src, "model.safetensors")
 
 print("Загружаю модель в RAM...")
